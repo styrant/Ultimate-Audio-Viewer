@@ -3,6 +3,22 @@ ULTIMATE AUDIO VIEWER (UAV): CHANGE LOG
 Newest first. One entry per commit. The version is shown in Options in the app. Up to 1.3.75 the last
 number was the CI build number; from 1.4.0 it counts builds since the 1.4 release. Times are US Central (CST, UTC-6).
 
+1.4.1  |  Mon Dec 21, 2026  5:07 PM CST
+  - Fixed: only the right channel was heard after switching from interface inputs 3/4 or higher to Windows
+    playback or From DAW
+  - Fixed: Scope in Scroll mode exported 0.25 s too much audio, and a selection's peak / RMS / crest were
+    measured 80 ms away from what was selected
+  - Fixed: the Spectrogram's pinned line could vanish. Esc now removes pins (all views) before leaving full screen
+  - Fixed: "From DAW: automatic" could follow a track such as "Main Vox" or "Drum Master" instead of the master
+  - New: if the audio device is unplugged or changes, the app says so and reconnects by itself, instead of showing
+    silence or quietly opening another input; it also follows sample-rate changes
+  - Fixed: F freezes the FFT view too; frequencies read "577 Hz" instead of "577.338 Hz"
+  - Fixed: two rare plugin failures (window closed with a menu open; audio sent before set-up)
+  - Loudness numbers in the bottom bar are much larger, and use the Monitor page's colours and target
+  - Balance: the target selector now shows at the default window size
+  - Clearer names: Scope "Clear", Balance "Restart", Analyzer "20-20k"; no more cut-off graph labels
+  - The automated layout check now runs with live audio and checks that the loudness numbers are readable
+
 1.4.0  |  Wed Dec 9, 2026  6:34 PM CST   OFFICIAL RELEASE
   - Version 1.4.0: the first official release (everything up to 1.3.75)
   - The repository is now styrant/Ultimate-Audio-Viewer: the update check, Manual and What's new links

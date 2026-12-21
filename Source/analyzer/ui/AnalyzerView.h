@@ -43,6 +43,8 @@ public:
     // the app's paced frame loop draws what advance() prepared (so GPU frames are never started back to back)
     void flushRepaint() { if (wantsRepaint) { wantsRepaint = false; repaint(); } }
     bool pacedRepaint = false;          // set by the app: repaints wait for flushRepaint()
+    bool hasPin() const { return pin.has_value(); }
+    void clearPin()     { pin.reset(); repaint(); }
     int noteRef = 440;                  // A4 for the inspector's note (Settings::noteRef; 0: 440)
 
     std::function<void()> onSettingsRequested;

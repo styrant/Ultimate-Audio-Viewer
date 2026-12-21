@@ -384,7 +384,7 @@ void BottomBar::resized()
     const bool fullNow = ! plugin && full.getButtonText().startsWith ("Exit");
     const int need = 740 + (plugin ? 112 : 96) + 268 + 16 + (fullNow ? 32 + 82 : 0);
     const bool compact = getWidth() < ui::px (need);
-    const bool noTempo = getWidth() < ui::px (need - 138 - (plugin ? 0 : 44) - 40);
+    const bool noTempo = getWidth() < ui::px (need - 138 - (plugin ? 0 : 44) - 40 + (cust ? 60 : 0));   // (Custom: its Layout button needs the room)
     const char* longNames[]  = { "Spectrogram", "Analyzer", "Balance", "Key", "Scope", "Monitor", "Custom" };
     const char* shortNames[] = { "Spec", "Ana", "Bal", "Key", "Scope", "Mon", "Custom" };
     const int longW[] = { 94, 74, 70, 46, 58, 70, 68 }, shortW[] = { 54, 46, 44, 40, 52, 46, 60 };
@@ -435,12 +435,13 @@ void BottomBar::resized()
         // leave the middle controls their minimum width; the loudness boxes shrink first
         // the analyzer's combo boxes get room only if the loudness boxes can stay comfortably wide
         const int compactW = (cust ? ui::px (160) : 0) + (spec ? ui::px (66 + 6 + 34 + 8 + 88 + 4 + 62)
-                            : bal ? ui::px (150 + 4 + 96 + 6 + 96 + 6 + 52 + 44 + 6 + 48)
+                            : bal ? ui::px (150 + 4 + 96 + 6 + 96 + 6 + 52 + 44 + 6 + 60)
                           : (view == Key || view == Scope || view == Monitor || view < 0) ? 0
                           : 0);            // the analyzer's controls are in its own header
-        auto lufsFor = [&] (int group) { return juce::jmin (ui::px (450), juce::jmin (r.getWidth() / 2, r.getWidth() - group - ui::px (16))); };
+        // (a page without controls down here leaves them the whole space, so the numbers stay readable)
+        auto lufsFor = [&] (int group) { const int room = r.getWidth() - group - ui::px (16); return juce::jmin (ui::px (450), group > 0 && controls ? juce::jmin (r.getWidth() / 2, room) : r.getWidth() - ui::px (16)); };
         // the Custom page's Layout button always keeps room (at least its icon form)
-        const int lufsW = juce::jmin (juce::jmax (ui::px (compact ? 120 : 160), lufsFor (compactW)), r.getWidth() - (cust ? ui::px (50) : 0));
+        const int lufsW = juce::jmin (juce::jmax (ui::px (compact ? 120 : (bal ? 138 : 160)), lufsFor (compactW)), r.getWidth() - (cust ? ui::px (50) : 0));
         lufs.setVisible (lufsW >= ui::px (90));
         if (lufs.isVisible()) lufs.setBounds (r.removeFromRight (lufsW).expanded (0, 2));
         r.removeFromRight (ui::px (12));
@@ -469,7 +470,9 @@ void BottomBar::resized()
     {
         // Curve|Diff and Reset always; then the window and smoothing boxes if they fit beside a target box of at
         // least 110 px (the smoothing box goes first when space is short); the target box takes what's left (to 220 px)
-        const int base = ui::px (4 + 52 + 44 + 6 + 48), box = ui::px (96 + 6), minT = ui::px (150);   // the target name stays readable; Window / Smoothing go first
+        // Restart goes before the target box gets too small to read (Balance is little use without its target)
+        const bool roomForReset = r.getWidth() >= ui::px (4 + 52 + 44 + 6 + 60 + 110);
+        const int base = ui::px (4 + 52 + 44 + (roomForReset ? 6 + 60 : 0)), box = ui::px (96 + 6), minT = ui::px (150);   // the target name stays readable; Window / Smoothing go first
         if (r.getWidth() < base + ui::px (60))
         {
             // too narrow for the group: Curve | Diff alone if they fit, else nothing (the window is tiny)
@@ -487,13 +490,14 @@ void BottomBar::resized()
         auto g = juce::Rectangle<int> (juce::jlimit (r.getX(), juce::jmax (r.getX(), r.getRight() - w), getWidth() / 2 - w / 2), r.getY(), w, r.getHeight());
         balTarget.setBounds (g.removeFromLeft (tw)); g.removeFromLeft (ui::px (4));
         balTarget.setTooltip ("Target: " + balTarget.getText() + " (files in the targets folder)");
+        balReset.setVisible (roomForReset);
         balWindow.setVisible (roomForWindow);
         balSmooth.setVisible (roomForSmooth);
         if (roomForWindow) { balWindow.setBounds (g.removeFromLeft (ui::px (96))); g.removeFromLeft (ui::px (6)); }
         if (roomForSmooth) { balSmooth.setBounds (g.removeFromLeft (ui::px (96))); g.removeFromLeft (ui::px (6)); }
         balCurve.setBounds (g.removeFromLeft (ui::px (52)));
-        balDiff.setBounds (g.removeFromLeft (ui::px (44))); g.removeFromLeft (ui::px (6));
-        balReset.setBounds (g.removeFromLeft (ui::px (48)));
+        balDiff.setBounds (g.removeFromLeft (ui::px (44)));
+        if (roomForReset) { g.removeFromLeft (ui::px (6)); balReset.setBounds (g.removeFromLeft (ui::px (60))); }
         return;
     }
 
@@ -546,7 +550,7 @@ void BottomBar::layoutAnalyzer (juce::Rectangle<int> r, int)
     // the zoom buttons, Presets, Settings (Freeze stays)
     struct Item { juce::Component* c; int w, gap, drop; };
     std::vector<Item> items { { &anaPresets, 66, 6, 4 }, { &bpoBox, 64, 4, 1 }, { &chanBox, 122, 4, 1 }, { &gridBox, 84, 10, 1 },
-                              { &zoomOut, 28, 2, 3 }, { &zoomIn, 28, 4, 3 }, { &fullRange, 46, 4, 2 }, { &freeze, 62, 4, 9 }, { &anaSettings, 72, 0, 5 } };
+                              { &zoomOut, 28, 2, 3 }, { &zoomIn, 28, 4, 3 }, { &fullRange, 62, 4, 2 }, { &freeze, 62, 4, 9 }, { &anaSettings, 72, 0, 5 } };
     auto total = [&] { int t = 0; for (auto& i : items) if (i.drop > 0) t += ui::px (i.w + i.gap); return t; };
     for (int level = 1; level <= 5 && total() > r.getWidth(); ++level)
         for (auto& i : items) if (i.drop == level) i.drop = 0;
@@ -579,31 +583,33 @@ void BottomBar::setListenState (bool active, const juce::String& what)
     resized();
 }
 
+// the numbers' text height: 21 px, less when a box gets narrow (5 characters of a monospaced font are ~3.1 em)
+float BottomBar::LufsReadout::valuePx() const
+{
+    const int box = getWidth() / 3 - (narrow() ? 4 + 8 : 6 + 18);
+    return juce::jmin (ui::fs (21.0f), juce::jmax (0, box) / 3.1f);
+}
+
 void BottomBar::LufsReadout::paint (juce::Graphics& g)
 {
-    // Each box: caption on top, a large bold value coloured by level, a unit, and a tinted gradient fill.
-    auto loudColour = [] (double v)
-    {
-        if (v < -14.0) return juce::Colours::white;
-        if (v < -9.0)  return ui::Sem { 0xff3ddc84, ui::kSafeGood }.get();   // green
-        if (v < -6.0)  return ui::Sem { 0xffffd23f, ui::kSafeWarn }.get();   // yellow
-        return ui::Sem { 0xffff5252, ui::kSafeBad }.get();                   // red
-    };
-    auto peakColour = [] (double v)
-    {
-        if (v < -1.0) return juce::Colours::white;
-        if (v < 0.0)  return ui::Sem { 0xffffd23f, ui::kSafeWarn }.get();
-        return ui::Sem { 0xffff5252, ui::kSafeBad }.get();
-    };
-    struct Item { const char* caption; double v; const char* unit; bool peak; };
-    const Item items[] = { { "SHORT-TERM", st, "LUFS", false }, { "INTEGRATED", in, "LUFS", false }, { "TRUE PEAK", tp, "dBTP", true } };
+    // Each box: caption on top, a large bold value, a unit, and a tinted gradient fill. The colours mean the same as
+    // on the Monitor page, against its loudness target: integrated green within the tolerance, red above it;
+    // short-term yellow above it; true peak red above the peak target. White: below, or no target
+    const auto good = ui::Sem { 0xff3ddc84, ui::kSafeGood }.get(), warn = ui::Sem { 0xffffd23f, ui::kSafeWarn }.get(), bad = ui::Sem { 0xffff5252, ui::kSafeBad }.get();
+    const auto plain = juce::Colours::white;
+    const bool target = settings.hasLoudnessTarget();
+    const double top = settings.monitorTargetLufs + settings.monitorTolerance, low = settings.monitorTargetLufs - settings.monitorTolerance;
+    struct Item { const char* caption; double v; const char* unit; juce::Colour c; };
+    const Item items[] = { { "SHORT-TERM", st, "LUFS", target && st > top ? warn : plain },
+                           { "INTEGRATED", in, "LUFS", target && in > top ? bad : (target && in >= low ? good : plain) },
+                           { "TRUE PEAK",  tp, "dBTP", (target ? tp > settings.monitorPeakTarget : tp >= 0.0) ? bad : plain } };
     const int w = getWidth() / 3, h = getHeight();
     const auto mono = juce::Font::getDefaultMonospacedFontName();
     for (int i = 0; i < 3; ++i)
     {
         const bool has = active && std::isfinite (items[i].v);
-        const auto c = has ? (items[i].peak ? peakColour (items[i].v) : loudColour (items[i].v)) : kLabel.withAlpha (0.35f);
-        auto box = juce::Rectangle<int> (i * w, 0, w, h).reduced (3, 0).toFloat();
+        const auto c = has ? items[i].c : kLabel.withAlpha (0.35f);
+        auto box = juce::Rectangle<int> (i * w, 0, w, h).reduced (narrow() ? 2 : 3, 0).toFloat();
         g.setGradientFill (juce::ColourGradient (juce::Colour (0xff1b1c1f), box.getX(), box.getY(),
                                                  has ? juce::Colour (0xff1b1c1f).interpolatedWith (c, 0.30f) : juce::Colour (0xff222327),
                                                  box.getRight(), box.getBottom(), false));
@@ -611,7 +617,7 @@ void BottomBar::LufsReadout::paint (juce::Graphics& g)
         g.setColour (has ? c.withAlpha (0.55f) : juce::Colour (0xff3a3c40));
         g.drawRoundedRectangle (box.reduced (0.5f), 5.0f, 1.0f);
 
-        auto r = box.toNearestInt().reduced (9, 2);
+        auto r = box.toNearestInt().reduced (narrow() ? 4 : 9, 2);
         g.setColour (kLabel.withAlpha (0.75f)); g.setFont (juce::FontOptions (ui::fs (10.0f), juce::Font::bold));
         // full caption when it fits, else the short one (S / I / TP)
         const juce::Font capFont (juce::FontOptions (ui::fs (10.0f), juce::Font::bold));
@@ -628,7 +634,7 @@ void BottomBar::LufsReadout::paint (juce::Graphics& g)
             g.drawText (items[i].unit, r.removeFromRight (unitW), juce::Justification::bottomRight);
         }
         g.setColour (c);
-        g.setFont (juce::FontOptions (mono, juce::jmin (valueSize, (float) r.getWidth() / 3.3f), juce::Font::bold));
+        g.setFont (juce::FontOptions (mono, valuePx(), juce::Font::bold));
         g.drawText (has ? juce::String (items[i].v, 1) : juce::String ("--.-"), r.withTrimmedRight (showUnit ? 5 : 0).translated (0, 1),
                     juce::Justification::centredRight);
     }

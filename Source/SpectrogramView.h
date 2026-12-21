@@ -31,6 +31,7 @@ public:
     void togglePause();
     bool isPaused() const noexcept { return paused; }
     void clearCursor();
+    bool hasPin() const { return pinnedHz.has_value(); }
     void setCursorFrequency (double hz) { cursorF = hz; repaint(); }
     std::function<void (bool paused)> onPauseChanged;
 
@@ -96,8 +97,7 @@ private:
     int W = 1, H = 1, writeCol = 0, tick = 0;
     std::array<juce::PixelARGB, 512> lut;
     bool paused = false, running = false, gpu = false;
-    std::optional<double> cursorF, pinnedHz;
-    bool cursorPinned = false;            // Alt+click: the cursor stays after the mouse is released
+    std::optional<double> cursorF, pinnedHz;    // pinnedHz: Alt+click, the cursor stays there after the mouse is released
 
     // jitter buffer between the DSP thread and the display
     std::vector<float> pend;

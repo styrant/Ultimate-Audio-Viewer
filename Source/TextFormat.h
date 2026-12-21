@@ -8,7 +8,8 @@ namespace textfmt
     // "62.5 Hz", "440 Hz", "1.25 kHz"
     inline juce::String hz (double f)
     {
-        return f >= 1000 ? juce::String (f / 1000, 2) + " kHz" : juce::String (f, f < 100 ? 1 : 0) + " Hz";
+        // (juce::String (x, 0) means "as many decimals as it takes", not none)
+        return f >= 1000 ? juce::String (f / 1000, 2) + " kHz" : (f < 100 ? juce::String (f, 1) : juce::String (juce::roundToInt (f))) + " Hz";
     }
 
     // "A4 +3c" against the user's A4 reference (Settings::noteRef; 0 = the note cursor is off: 440 Hz)

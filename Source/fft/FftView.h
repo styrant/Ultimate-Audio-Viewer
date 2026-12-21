@@ -31,6 +31,8 @@ public:
     void setHeaderInset (int px)         { headerInset = px; resized(); }      // room on the left for the host's controls
     void toggleFreeze()                  { frozen = ! frozen; updateButtons(); }
     bool isFrozen() const                { return frozen; }
+    bool hasPin() const                  { return pin.has_value(); }
+    void clearPin()                      { pin.reset(); repaint(); }
 
     void paint (juce::Graphics&) override;
     void resized() override;

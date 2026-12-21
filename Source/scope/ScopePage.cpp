@@ -12,7 +12,7 @@ namespace
     const char* kBarNames[6] = { "1/4", "1/2", "1", "2", "4", "8" };
     const float kGuideDb[5] = { -2, -4, -6, -12, -18 };
 
-    juce::String ms (double s) { return juce::String (s * 1000.0, s < 1 ? 1 : 0) + "ms"; }
+    juce::String ms (double s) { return (s < 1 ? juce::String (s * 1000.0, 1) : juce::String (juce::roundToInt (s * 1000.0))) + "ms"; }
     juce::String db1 (double d) { return d <= -199 ? juce::String ("-inf") : juce::String (d, 1) + "dB"; }
 
     // a column's colour from its five band energies (sub, low, mid, high, air)
@@ -174,8 +174,9 @@ struct ScopePage::WaveIcon : public juce::Component, public juce::SettableToolti
         m.addSeparator();
         m.addItem (4, "Save as...");
         m.addItem (5, "Open recordings folder");
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this), [this] (int id)
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this), [this, safe = juce::Component::SafePointer<juce::Component> (this)] (int id)
         {
+            if (safe == nullptr) return;                 // the window closed with the menu open
             auto& s = page.s;
             if (id == 1) s.scopeRecNormalize = ! s.scopeRecNormalize;
             else if (id == 2) s.scopeRecTrim = ! s.scopeRecTrim;
@@ -184,7 +185,7 @@ struct ScopePage::WaveIcon : public juce::Component, public juce::SettableToolti
             {
                 auto fc = std::make_shared<juce::FileChooser> ("Save audio", page.nextRecordingFile(), "*.wav");
                 fc->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting,
-                                 [this, fc] (const juce::FileChooser& c) { if (c.getResult() != juce::File()) page.exportTo (c.getResult().withFileExtension ("wav")); });
+                                 [this, safe, fc] (const juce::FileChooser& c) { if (safe != nullptr && c.getResult() != juce::File()) page.exportTo (c.getResult().withFileExtension ("wav")); });
             }
             else if (id == 5) { recordingsFolder().createDirectory(); recordingsFolder().startAsProcess(); }
             if (id >= 1 && id <= 3 && page.changed) page.changed();
@@ -897,6 +898,7 @@ void ScopePage::onFrame (double t)
         }
         scrollNow = juce::jmin (scrollNow, (double) engine.totalWritten());
         static const bool paceLog = std::getenv ("SPECTROSCOPE_SCOPE_PACE") != nullptr;
+        engine.setScrollLag ((double) engine.totalWritten() - scrollNow);
         if (paceLog) std::fprintf (stderr, "SCOPEPACE %.5f %.1f %.1f\n", t, scrollNow, target - scrollNow);
     }
     if (engine.recState() != before || engine.recState() == scope::ScopeModel::Rec::Recording) updateButtons();

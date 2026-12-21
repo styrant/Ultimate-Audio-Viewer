@@ -70,6 +70,7 @@ namespace scope
         if (m == mode) return;
         const bool resize = (m == Scroll) != (mode == Scroll);
         mode = m;
+        scrollLag = 0;
         if (resize) live.resize (ringSize());
         live.clear();
         live.sparse = mode == Sync;
@@ -100,6 +101,7 @@ namespace scope
     void ScopeModel::hold (bool on)
     {
         holding = on;
+        heldLag = scrollLag;
         if (on) held = live; else held = Rings {};
     }
 
@@ -190,8 +192,8 @@ namespace scope
     {
         const double s = std::clamp (t, 0.0, window) * sr;
         if (mode != Scroll) return std::min (g.n - 1, (std::size_t) s);
-        // Scroll: the right edge is the newest sample
-        const double back = window * sr - s;
+        // Scroll: the right edge is scrollLag behind the newest sample
+        const double back = window * sr - s + (&g == &held ? heldLag : scrollLag);
         const auto newest = (double) g.writePos;
         double pos = newest - back;
         while (pos < 0) pos += (double) g.n;
@@ -331,8 +333,15 @@ namespace scope
         {
             // the window's audio, oldest first
             const auto& g = live;
-            const std::size_t have = (std::size_t) std::min<std::uint64_t> (g.written, g.n);
-            const std::size_t start = g.written >= g.n ? g.writePos : 0;
+            std::size_t have = (std::size_t) std::min<std::uint64_t> (g.written, g.n);
+            std::size_t start = g.written >= g.n ? g.writePos : 0;
+            if (mode == Scroll)                      // the ring is longer than the window: only what's on screen
+            {
+                const auto lag = std::min (have, (std::size_t) std::llround (scrollLag));
+                const auto len = std::min (have - lag, windowSamples());
+                start = (start + have - lag - len) % g.n;
+                have = len;
+            }
             for (std::size_t k = 0; k < have; ++k) { t.l.push_back (g.l[(start + k) % g.n]); t.r.push_back (g.r[(start + k) % g.n]); }
         }
         if (trim)

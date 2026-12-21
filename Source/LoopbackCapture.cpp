@@ -81,7 +81,7 @@ bool LoopbackCapture::start (const std::wstring& id, Callback cb, std::string& e
 {
     stop();
     callback = std::move (cb);
-    quit = false; state = 0; startError.clear();
+    quit = false; lost = false; state = 0; startError.clear();
     thread = std::thread ([this, id] { run (id); });
     while (state == 0) std::this_thread::sleep_for (std::chrono::milliseconds (2));
     if (state < 0) { error = startError; stop(); return false; }
@@ -133,15 +133,18 @@ void LoopbackCapture::run (std::wstring id)
             const auto t0 = clk::now();
             long long delivered = 0;
 
-            while (! quit)
+            while (! quit && ! lost)
             {
                 std::this_thread::sleep_for (std::chrono::milliseconds (5));
                 UINT32 packet = 0;
                 bool gotData = false;
-                while (SUCCEEDED (cap->GetNextPacketSize (&packet)) && packet > 0)
+                for (;;)
                 {
+                    // an error here is final (AUDCLNT_E_DEVICE_INVALIDATED...): the owner reopens the device
+                    if (FAILED (cap->GetNextPacketSize (&packet))) { lost = true; break; }
+                    if (packet == 0) break;
                     BYTE* data = nullptr; UINT32 frames = 0; DWORD flags = 0;
-                    if (FAILED (cap->GetBuffer (&data, &frames, &flags, nullptr, nullptr))) break;
+                    if (FAILED (cap->GetBuffer (&data, &frames, &flags, nullptr, nullptr))) { lost = true; break; }
                     if (frames > chans[0].size()) for (auto& c : chans) c.resize (frames);
                     const bool silent = (flags & AUDCLNT_BUFFERFLAGS_SILENT) != 0;
                     for (int c = 0; c < nch; ++c)

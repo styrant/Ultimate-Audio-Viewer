@@ -1,6 +1,7 @@
 // The oscilloscope engine (Source/scope/ScopeModel.*): sweep and scroll, restart after silence, spectral
 // bands, the display band-pass, selection statistics, sources, Hold, Freeze and the recorder.
 #include "../Source/scope/ScopeModel.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -179,6 +180,27 @@ int main()
         std::vector<scope::Column> cols;
         m.columns (0, 0.5, 10, false, false, cols);
         expect (std::abs (cols[5].smx - 0.6f) < 1e-5f && std::abs (cols[5].mx - 0.3f) < 1e-5f, "sidechain overlay: side ring = (scL + scR) / 2 = " + f2 (cols[5].smx));
+    }
+    {
+        // Scroll draws 80 ms behind the newest sample: numbers, zoomed-in samples and exports must cover what's drawn
+        scope::ScopeModel m; m.configure (sr, 0.25); m.setMode (scope::Scroll);
+        std::vector<float> x (48000, 0.0f); const int at = 48000 - 7200;            // a 1 ms burst 150 ms before the end
+        for (int i = 0; i < 48; ++i) x[(size_t) (at + i)] = 1.0f;
+        m.push (x.data(), x.data(), (int) x.size());
+        const double lag = 0.08 * sr; m.setScrollLag (lag);
+        std::vector<scope::Column> c; double frac = 0, drawn = -1;
+        m.columnsScroll ((double) m.totalWritten() - lag, 12, 1000, false, c, frac);
+        for (int i = 0; i < 1000 && drawn < 0; ++i) if (c[(size_t) i].valid && c[(size_t) i].mx > 0.5f) drawn = i / 1000.0 * 0.25;
+        expect (std::abs (drawn - 0.18) < 0.001, "Scroll: the burst is drawn at 0.18 s: " + f2 (drawn));
+        expect (std::abs (m.stats (drawn - 0.002, drawn + 0.004, false).peakDb) < 0.1, "Scroll: selecting it measures it (0 dB)");
+        std::vector<float> a, b; m.samples (drawn - 0.002, drawn + 0.004, false, false, a, b);
+        expect (*std::max_element (a.begin(), a.end()) > 0.9f, "Scroll: zoomed in, the same samples are drawn");
+        const auto t = m.take (false, false, false, 0);
+        int peak = -1; for (size_t i = 0; i < t.l.size() && peak < 0; ++i) if (t.l[i] > 0.5f) peak = (int) i;
+        expect (t.l.size() == 12000 && std::abs (peak / sr - 0.18) < 0.001, "Scroll: the export is one window (0.25 s), with the burst where it's drawn");
+        m.hold (true); m.setScrollLag (0);
+        std::vector<float> ha, hb; m.samples (drawn - 0.002, drawn + 0.004, false, true, ha, hb);
+        expect (*std::max_element (ha.begin(), ha.end()) > 0.9f, "Scroll: Hold keeps the picture's place");
     }
     std::printf (failures ? "%d FAILED\n" : "all passed\n", failures);
     return failures ? 1 : 0;

@@ -396,6 +396,13 @@ MainComponent::MainComponent (juce::PropertiesFile& p, Core& c, AnalysisEngine& 
     startTimerHz (20);
     if (host != nullptr) setUpPlugin();
     if (device == nullptr) { view.sourceStarted(); return; }      // the plugin: the track is the source, always on
+    device->onDeviceLost = [this] (bool lost)
+    {
+        const auto& name = device->getCurrentSource().deviceName;
+        if (! lost) { fillChannelBoxes(); view.sourceStarted(); }
+        showToast (lost ? name + " stopped: waiting for it to come back" : name + " is back");
+        updateStatus();
+    };
 
     // Resume the last source automatically
     rescan();
@@ -410,7 +417,7 @@ MainComponent::~MainComponent()
     if (updateThread != nullptr) updateThread->stopThread (6000);
     glContext.detach();
     saveAll();
-    if (device != nullptr) { device->stop(); engine.setAnalyzer (nullptr); }
+    if (device != nullptr) { device->onDeviceLost = nullptr; device->stop(); engine.setAnalyzer (nullptr); }
     if (host != nullptr)
     {
         // the plugin's window closes: only what must keep going does (the Monitor, a Key recording, Link,
@@ -671,7 +678,10 @@ void MainComponent::fillChannelBoxes()
         for (int i = 0; i < names.size(); ++i) b->addItem (juce::String (i + 1) + ": " + names[i], i + 1);
     }
     const int n = names.size();
-    const int l = juce::jlimit (0, n - 1, settings.chL), r = juce::jlimit (0, n - 1, n > 1 ? settings.chR : 0);
+    // the saved pair (e.g. inputs 3 / 4 of an interface) when this source has it, else its first pair: clamping
+    // each side on its own put both on channel 2 of a stereo source. The saved pair stays for the other source
+    const bool has = juce::isPositiveAndBelow (settings.chL, n) && juce::isPositiveAndBelow (settings.chR, n);
+    const int l = has ? settings.chL : 0, r = has ? settings.chR : juce::jmin (1, juce::jmax (0, n - 1));
     chL.setSelectedItemIndex (l, juce::dontSendNotification);
     chR.setSelectedItemIndex (r, juce::dontSendNotification);
     engine.setChannels (l, r);
@@ -802,7 +812,7 @@ void MainComponent::updateListen()
 // the "No input" banner: in the app, while no input runs, on every page but Key (which says it itself)
 void MainComponent::updateNoInput()
 {
-    const bool show = host == nullptr && ! inputRunning() && settings.viewMode != BottomBar::Key && ! options.isVisible();
+    const bool show = host == nullptr && (! inputRunning() || (device != nullptr && device->isLost())) && settings.viewMode != BottomBar::Key && ! options.isVisible();
     if (show != noInput.isVisible()) noInput.setVisible (show);
     if (show) noInput.toFront (false);
 }
@@ -868,6 +878,7 @@ void MainComponent::updateStatus()
     if (error.isNotEmpty()) text = "Could not start: " + error;
     else if (device == nullptr) text = host != nullptr ? host->describe() : juce::String();
     else if (! device->isRunning()) text = "Stopped";
+    else if (device->isLost()) text = device->getCurrentSource().deviceName + " isn't available: waiting for it to come back";
     else
     {
         const auto& src = device->getCurrentSource();
@@ -1270,7 +1281,8 @@ void MainComponent::showPaneMenu (int pane, juce::Component* target)
     if (target != nullptr) static_cast<juce::Button*> (target)->setToggleState (true, juce::dontSendNotification);
     auto o = juce::PopupMenu::Options();
     o = target != nullptr ? o.withTargetComponent (target) : o.withMousePosition();
-    m.showMenuAsync (o, [this] (int) { for (auto& b : paneHeaders) b.setToggleState (false, juce::dontSendNotification); });
+    m.showMenuAsync (o, [safe = juce::Component::SafePointer<MainComponent> (this)] (int)      // (the plugin's window can close with the menu open)
+                     { if (safe != nullptr) for (auto& b : safe->paneHeaders) b.setToggleState (false, juce::dontSendNotification); });
 }
 
 // Custom page: a click in a pane makes it the focused pane (the bottom bar shows its controls)
@@ -1433,6 +1445,19 @@ void MainComponent::layoutOptions()
     versionLabel.setBounds (row.withTrimmedLeft (px (6)));          // the rest of the row, right-aligned
 }
 
+// Esc: the pinned cursors on screen go first (false: there were none)
+bool MainComponent::removePins()
+{
+    bool any = false;
+    if (shows (BottomBar::Spectrogram) && view.hasPin()) { view.clearCursor(); any = true; }
+    if (shows (BottomBar::Analyzer))
+    {
+        auto& bars = analyzerPanel.getView(); auto& f = analyzerPanel.getFftView();
+        if (analyzerPanel.isFft() ? f.hasPin() : bars.hasPin()) { if (analyzerPanel.isFft()) f.clearPin(); else bars.clearPin(); any = true; }
+    }
+    return any;
+}
+
 bool MainComponent::keyPressed (const juce::KeyPress& k)
 {
     // on the Custom page, keys act on the pane last clicked (none: no view keys)
@@ -1445,6 +1470,12 @@ bool MainComponent::keyPressed (const juce::KeyPress& k)
         else if (kv == BottomBar::Scope) scopePage.toggleFreeze();
         else if (ana) { if (analyzerPanel.isFft()) analyzerPanel.getFftView().toggleFreeze(); else analyzerPanel.getView().toggleFreeze(); }
         else if (! bal) view.togglePause();
+        return true;
+    }
+    // F: freeze the analyzer (the Bars view also takes it itself when it has the keyboard)
+    if (ana && (k.getTextCharacter() == 'f' || k.getTextCharacter() == 'F'))
+    {
+        if (analyzerPanel.isFft()) analyzerPanel.getFftView().toggleFreeze(); else analyzerPanel.getView().toggleFreeze();
         return true;
     }
     // Ctrl+1..9: load saved Custom layout 1..9
@@ -1475,6 +1506,7 @@ bool MainComponent::keyPressed (const juce::KeyPress& k)
     {
         if (options.isVisible()) setOptionsVisible (false);
         else if (refPanel != nullptr && refPanel->isVisible()) setReferenceVisible (false);
+        else if (removePins()) {}                          // (before leaving full screen)
         else if (fullscreen) toggleFullscreen();
         else view.clearCursor();
         return true;

@@ -70,6 +70,8 @@ A DAW that uses ASIO talks to your interface directly, past Windows' audio syste
 
 That's all: no routing, no driver or Windows settings, any interface. The app then measures your DAW's master like any other input, and every page works.
 
+**If a device goes away** (unplugged, or taken over by another program), the app says so, shows the *No input* banner and picks it up again by itself when it's back. If only its sample rate changes, the app follows.
+
 **Hear your DAW and everything else together:** tick **DAW (UAV Bridge)** in Options, under the Start button. The input you chose keeps playing (Windows playback, your interface's inputs...), and the DAW's master from UAV Bridge is added on top, so you don't have to switch inputs. The status line shows *+ DAW "Master"* while it's heard (or *+ DAW: waiting for UAV Bridge*). It follows the master automatically, works at any sample rate (the DAW's audio is converted to the input's rate), and runs about 40 ms behind the DAW. It isn't used when the input is *From DAW* itself. If the DAW also plays through Windows (not ASIO), you'd hear it twice; use one or the other.
 
 **UAV Bridge** does nothing else: the audio passes through untouched with no latency, and it has no analysis or graphics of its own, so it costs next to nothing (it's a small fraction of the size of the full plugin). Its window shows:
@@ -81,7 +83,7 @@ That's all: no routing, no driver or Windows settings, any interface. The app th
 
 You can use the full **Ultimate Audio Viewer** plugin instead: it sends too (*Send to the UAV app* in its Options, on by default). Use the full plugin when you also want its pages inside the DAW; use the Bridge when you only want the app to listen. Don't put both on the master: you'd get two senders with the same name (the app follows the newer one).
 
-- **Automatic** follows the plugin on the track named like a master (Master, Stereo Out, Main...), else the one added most recently. To follow a particular track instead, put a Bridge there and choose **From DAW: <track name>** (press Rescan to list tracks that have just started sending).
+- **Automatic** follows the plugin on the track named like a DAW's main output (Master, Stereo Out, Main, Mix Bus...; an ordinary name such as *Main Vox* doesn't count, and *Drum Master* only when there's no real master), else the one added most recently. To follow a particular track instead, put a Bridge there and choose **From DAW: <track name>** (press Rescan to list tracks that have just started sending).
 - The Options status line says which track the app is hearing, or that it's waiting for your DAW. While nothing is sending, the meters fall to silence; they pick up again as soon as the DAW plays.
 - Up to 16 tracks can send at once.
 - It works between the DAW and the app on the same computer, with any DAW that loads VST3 plugins (including ones that run plugins in separate processes). Some DAWs don't tell plugins their track's name; the Bridge then sends as *UAV Bridge*, and Automatic still finds it as the newest sender.
@@ -118,7 +120,7 @@ A reassigned spectrogram, like RME DigiCheck NG's Spectroscope: time runs left t
 - **Frequency scale:** *Log* (every octave the same height, the default), *Linear* (harmonics evenly spaced), *Ext Log* (log, compressed smoothly down to 1 Hz to show rumble and sub-bass), *Mel*, *Bark*, *ERB* (scales of hearing).
 - **Channel:** Left, Right, *Mid* (what both sides share) or *Side* (the stereo difference).
 - **Ref level:** the level shown as full brightness. Use the mouse wheel or Up/Down over the display.
-- **Cursor:** click or drag on the display for a frequency cursor (it snaps to notes if *Show Note Cursor* is on in Settings). Double-click or Esc removes it. **Alt+click** pins the cursor so it stays after you let go; **Alt+right-click** (or Alt+click on it, or Esc) removes the pin.
+- **Cursor:** click or drag on the display for a frequency cursor (it snaps to notes if *Show Note Cursor* is on in Settings). It goes when you let go; Esc removes it. **Alt+click** pins the cursor so it stays after you let go; **Alt+right-click** (or Alt+click on it, or Esc) removes the pin.
 - **Settings** has the FFT size, frequency range (including 5 Hz-20 kHz and other low ranges), colours, scroll speed, grid and more.
 
 Tip: a larger FFT (16384) resolves very low notes. A single cycle at 5 Hz lasts 200 ms.
@@ -137,7 +139,7 @@ A smooth spectrum curve with a peak-hold line.
 
 ### Bars (Spectrum Analyzer 2)
 A constant-Q filter bank with peak bars, peak hold and RMS at 3-24 bands per octave.
-- **Bottom bar:** Presets, bands/octave, channel, grid, zoom, Full, Freeze, Settings (or right-click the display).
+- **Bottom bar:** Presets, bands/octave, channel, grid, zoom, 20-20k (the full range), Freeze, Settings (or right-click the display).
 - **Mouse:** wheel zooms, drag pans, Shift+drag zooms to a selection. **Alt+click** pins the inspector readout to that spot (live values, and it stays put while you zoom); **Alt+right-click** (or Alt+click on the pin) removes it. Its line thickness is under **Marker line** (FFT: the Colours menu; Bars: Settings).
 - **Keys:** F freeze, R reset meters, 0 full range.
 
@@ -164,7 +166,7 @@ Compares the tonal balance of your audio with a **target**, like iZotope Tonal B
   - **Detailed:** 1/3 octave.
   - **Fine:** 1/6 octave, for narrow resonances.
   - The target's range is smoothed to match.
-- **Curve / Diff**, and **Reset** (start the measurement again).
+- **Curve / Diff**, and **Restart** (start the measurement again; hidden when the bar is too narrow).
 - **Snapshot** (top of the curve panel): keeps the current measurement as a dashed ghost curve, to compare before and after a change (an EQ move, a different master). The hover readout adds how far you've moved from it. Click **Clear snapshot** to remove it.
 
 **Targets** are JSON files in `Documents\Ultimate Audio Viewer\Targets`: ones made with [Target Builder](#13-target-builder) from your own reference songs, or Tonal Balance Control-style target files. New files are picked up automatically.
@@ -291,7 +293,7 @@ Good to know:
 ## 10. Loudness readout, Tempo, Reference and presets
 
 - **LUFS boxes** (bottom right): short-term, integrated and true peak.
-  - Loudness is white below −14 LUFS, green −14 to −9, yellow −9 to −6, red above.
+  - The colours mean the same as on the Monitor page, against the loudness target chosen there: Integrated is green within the tolerance and red above it, Short-term is yellow above it. White means below it, or *No target*.
   - True peak is white below −1 dBTP, yellow −1 to 0, red above 0.
   - **Reset** restarts them, together with the Monitor.
 - **Tempo** (**T**): note values from 2/1 to 1/128 in milliseconds, with triplet and dotted columns and a **Tap** button. Click a value to copy it. In the plugin it follows the project's tempo.
@@ -313,7 +315,7 @@ Good to know:
 ## 11. Full screen, display and text size
 
 ### Full screen
-- **F11** or **Full screen** (bottom right): a borderless full-screen window. Esc or F11 leaves.
+- **F11** or **Full screen** (bottom right): a borderless full-screen window. Esc or F11 leaves (Esc removes a pinned cursor first).
 - **Hide bar** (or **B**, or **Shift+F11** to go straight there): hides the bottom bar too, so the views fill the whole screen.
   - Move the mouse to the very bottom edge and the bar slides back while you use it.
   - It hides again when you move away.
@@ -395,7 +397,7 @@ Not in the plugin: choosing the audio input (the track is the input), and full s
 | P | Presets (Spectrogram, Analyzer) |
 | S | Settings (Spectrogram, Analyzer) |
 | Space | Pause / freeze (Spectrogram, Analyzer, Scope); play (Key) |
-| F | Freeze (Analyzer, Bars) |
+| F | Freeze (Analyzer: Bars and FFT) |
 | C / Shift+C | Next / previous spectral palette (Scope) |
 | Ctrl+1 to Ctrl+9 | Load saved Custom layout 1 to 9 |
 | R | Record (Key) |
@@ -406,14 +408,14 @@ Not in the plugin: choosing the audio input (the track is the input), and full s
 | ? or F1 | Help mode |
 | Ctrl+C | Copy the page as an image (also saved as PNG) |
 | Ctrl+Shift+C | Copy the focused Custom pane as an image |
-| Esc | Close Options, leave full screen, or remove the cursor |
+| Esc | Close Options; else remove a pinned cursor; else leave full screen |
 
 **Mouse**
 
 | Mouse | Action |
 |---|---|
 | Alt+click | Pin the cursor readout / line (Analyzer Bars and FFT, Spectrogram) |
-| Alt+right-click | Remove the pin (Alt+click on the pin, or Esc on the Spectrogram, also works) |
+| Alt+right-click | Remove the pin (Alt+click on the pin, or Esc, also works) |
 | Right-click BP (Scope) | Band-pass, low-pass (LP) or high-pass (HP) |
 | Right-click Spectral (Scope) | Spectral palettes; the mouse wheel over it steps through them |
 | Pane top edge (Custom) | The pane's menu: change its view, empty it, swap it |

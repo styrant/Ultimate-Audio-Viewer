@@ -45,6 +45,7 @@ public:
     void toggleTempoWindow();
     void setCursorForTest (double hz) { view.setCursorFrequency (hz); }
     void setView (int viewMode);
+    float loudnessTextPx() const { return bottom.loudnessTextPx(); }
     void setCustomForTest (int layout, const juce::String& slots) { settings.customLayout = layout; settings.customSlots = slots; setView (BottomBar::Custom); }
     void applyRendererForTest() { applyRenderer(); }
     Settings& getSettings() { return settings; }
@@ -169,6 +170,7 @@ private:
     // Custom page: a small header (the pane's view, a menu) shown at the top of the pane under the mouse
     std::array<juce::TextButton, 4> paneHeaders;
     void updatePaneHeaders();
+    bool removePins();
     void showPaneMenu (int pane, juce::Component* target);
     int dragDivider = -1;
     juce::Rectangle<int> contentArea;

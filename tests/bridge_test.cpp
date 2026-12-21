@@ -50,6 +50,18 @@ int main (int argc, char** argv)
     auto& sl = bridge::shared()->slots[kick];
     check (sl.written.load() == 256 && sl.l[100] == 100.0f && sl.r[100] == -100.0f && sl.rateMilliHz.load() == 44100000, "audio and rate arrive");
     check (bridge::looksLikeMaster ("Stereo Out") && bridge::looksLikeMaster ("MASTER") && ! bridge::looksLikeMaster ("Bass"), "master names");
+    for (auto* n : { "Master", "MASTER ", "Stereo Out 1", "Main", "Main 1/2", "Mix Bus", "2 Bus", "2-Bus", "Output 1", "Master Track" })
+        check (bridge::masterRank (n) == 2, juce::String ("a main output: ") + n);
+    check (bridge::masterRank ("Drum Master") == 1, "\"Drum Master\" ranks below the real master");
+    for (auto* n : { "Main Vox", "Main Vocal", "Lead Main", "Output 3", "Track 2", "2", "Bass" })
+        check (bridge::masterRank (n) == 0, juce::String ("not a master: ") + n);
+    {
+        // the real master started first; a "Main Vox" and a "Drum Master" that start later mustn't take over
+        bridge::Sender vox, drums; vox.setName ("Main Vox"); drums.setName ("Drum Master");
+        std::this_thread::sleep_for (std::chrono::milliseconds (5));
+        vox.write (L.data(), R.data(), 256, 48000); drums.write (L.data(), R.data(), 256, 48000);
+        check (bridge::chooseSlot ({}) == master, "automatic keeps the real master over newer look-alikes");
+    }
     a.setEnabled (false);
     bool gone = true; for (auto& s : bridge::listSenders()) if (s.name == "Kick") gone = false;
     check (gone, "turning a sender off frees its slot");

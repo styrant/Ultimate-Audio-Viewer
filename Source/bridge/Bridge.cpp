@@ -145,12 +145,18 @@ std::vector<SenderInfo> listSenders()
     return out;
 }
 
-bool looksLikeMaster (const juce::String& t)
+int masterRank (const juce::String& t)
 {
-    const auto s = t.trim().toLowerCase();
-    for (auto* k : { "master", "stereo out", "main out", "main", "mix bus", "mixbus", "2 bus", "2-bus", "output" })
-        if (s == k || s.startsWith (juce::String (k) + " ") || s.endsWith (" " + juce::String (k))) return true;
-    return false;
+    auto words = juce::StringArray::fromTokens (t.trim().toLowerCase(), " \t", {});
+    words.removeEmptyStrings();
+    const bool master = words.contains ("master");
+    static const juce::StringArray mains { "master", "master out", "master output", "stereo out", "stereo output", "main", "main out", "main output",
+                                           "main mix", "mix bus", "mixbus", "2 bus", "2-bus", "output" };
+    if (mains.contains (words.joinIntoString (" "))) return 2;
+    // "Master Bus", "Stereo Out 1", "Main 1/2": what DAWs add after the name
+    while (words.size() > 1 && juce::StringArray { "bus", "track", "channel", "fader", "section", "1", "1/2", "1-2", "1+2", "l/r", "lr" }.contains (words[words.size() - 1]))
+        words.remove (words.size() - 1);
+    return mains.contains (words.joinIntoString (" ")) ? 2 : (master ? 1 : 0);
 }
 
 int chooseSlot (const juce::String& want)
@@ -162,13 +168,12 @@ int chooseSlot (const juce::String& want)
         for (auto& s : senders) if (s.name == want) return s.slot;
         return -1;
     }
-    int best = -1; int64_t newest = -1; bool bestMaster = false;
+    int best = -1, bestRank = 0; int64_t newest = -1;
     for (auto& s : senders)
     {
         if (! s.alive) continue;
-        const bool m = looksLikeMaster (s.name);
-        if (best < 0 || (m && ! bestMaster) || (m == bestMaster && s.startedMs > newest))
-        { best = s.slot; newest = s.startedMs; bestMaster = m; }
+        const int m = masterRank (s.name);
+        if (best < 0 || m > bestRank || (m == bestRank && s.startedMs > newest)) { best = s.slot; newest = s.startedMs; bestRank = m; }
     }
     return best;
 }

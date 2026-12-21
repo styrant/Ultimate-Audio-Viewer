@@ -21,6 +21,7 @@
 // The window time t (0 .. window seconds, left to right) maps to a ring position; Free: t x rate;
 // Scroll: the newest sample at the right edge.
 #pragma once
+#include <algorithm>
 #include <cmath>
 #include <array>
 #include <cstddef>
@@ -108,6 +109,9 @@ namespace scope
         // the raw samples over [t0, t1] (for drawing when zoomed in to the samples)
         void samples (double t0, double t1, bool bandpassed, bool held, std::vector<float>& main, std::vector<float>& side) const;
         Stats stats (double t0, double t1, bool bandpassed) const;
+        // Scroll: how many samples behind the newest one the drawn right edge is, so that the numbers, the zoomed-in
+        // samples and exports cover exactly the audio on screen
+        void setScrollLag (double samples)  { scrollLag = std::clamp (samples, 0.0, (double) (ringSize() - windowSamples())); }
         double playhead() const;            // window time of the write position (Free); the right edge (Scroll)
         bool hasSignal() const              { return live.written > 0; }
 
@@ -138,6 +142,7 @@ namespace scope
 
         double sr = 48000, window = 2.0, bpHz = 100.0;
         int bpType = 0;
+        double scrollLag = 0, heldLag = 0;  // see setScrollLag; heldLag: when Hold was pressed
         std::size_t windowSamples() const { return (std::size_t) std::llround (window * sr); }
         // Scroll draws a little behind the newest sample (smooth scrolling), so it keeps that much more
         // history; otherwise the left edge would already be overwritten (blank at short divisions)

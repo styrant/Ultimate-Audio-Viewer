@@ -103,7 +103,7 @@ private:
         }
     };
     MenuButton bpBtn { "BP" }, spectralBtn { "Spectral" };
-    juce::TextButton tripletBtn { "T" }, sideBtn { "Side2SC" }, holdBtn { "Hold" }, resetBtn { "Reset" }, recBtn { "Rec" };
+    juce::TextButton tripletBtn { "T" }, sideBtn { "Side2SC" }, holdBtn { "Hold" }, resetBtn { "Clear" }, recBtn { "Rec" };
     juce::Label bpmLabel;
     juce::Slider gain { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
     juce::Rectangle<int> infoArea, header, footer, gainText, titleArea;

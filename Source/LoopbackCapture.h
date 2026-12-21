@@ -26,12 +26,13 @@ public:
 
     double getSampleRate() const noexcept { return sampleRate; }
     int    getNumChannels() const noexcept { return numChannels; }
+    bool   hasFailed() const noexcept { return lost.load(); }   // the device went away (unplugged, its format changed)
 
 private:
     void run (std::wstring id);
 
     std::thread thread;
-    std::atomic<bool> quit { false };
+    std::atomic<bool> quit { false }, lost { false };
     std::atomic<int>  state { 0 };   // 0 starting, 1 running, -1 failed
     std::string startError;
     Callback callback;

@@ -221,37 +221,59 @@ private:
             dir.createDirectory();
             auto log = [dir] (const juce::String& t) { dir.getChildFile ("progress.log").appendText (t + "\n"); };
             log ("start " + juce::String (ProjectInfo::versionString));
-            layoutcheck::Result res;
-            struct Size { int w, h; };
-            const Size sizes[] = { { 1920, 1050 }, { 1300, 760 }, { 1024, 640 }, { 900, 520 } };   // 900 x 520: the plugin window's smallest
-            const char* pages[] = { "Spectrogram", "Analyzer-Bars", "Balance", "Key", "Scope", "Monitor", "Custom-2x2", "Analyzer-FFT", "Custom-large-left" };
-            for (auto sz : sizes)
-                for (int v = 0; v < 9; ++v)
-                {
-                    window->setSize (sz.w, sz.h);
-                    if (v == 7) mc->getAnalyzerPanel().setStyle (1);
-                    if (v == 6) mc->setCustomForTest (5, "0,5,4,2");
-                    else if (v == 8) mc->setCustomForTest (2, "1,5,4");
-                    else mc->setView (v == 7 ? 1 : v);
-                    mc->resized();
-                    for (auto* c : mc->getChildren()) c->resized();
-                    const auto name = juce::String (pages[v]) + " " + juce::String (sz.w) + "x" + juce::String (sz.h);
-                    log (name);
-                    layoutcheck::inspect (*mc, name, res);
-                    if (auto s = dir.getChildFile (name + ".png").createOutputStream())
-                        juce::PNGImageFormat().writeImageToStream (mc->createComponentSnapshot (mc->getLocalBounds()), *s);
-                    if (v == 7) mc->getAnalyzerPanel().setStyle (0);
-                }
-            dir.getChildFile ("layout.json").replaceWithText (juce::JSON::toString (res.fingerprint, false));
-            juce::String rep;
-            rep << "Layout check: " << res.errors.size() << " overlap(s), " << res.warnings.size() << " warning(s)\n\n";
-            if (! res.errors.isEmpty()) rep << "OVERLAPS (errors)\n" << res.errors.joinIntoString ("\n") << "\n\n";
-            if (! res.warnings.isEmpty()) rep << "Warnings\n" << res.warnings.joinIntoString ("\n") << "\n";
-            dir.getChildFile ("layout_report.txt").replaceWithText (rep);
-            std::fputs (rep.toRawUTF8(), stdout); std::fflush (stdout);
-            juce::JUCEApplicationBase::getInstance()->setApplicationReturnValue (res.errors.isEmpty() ? 0 : 1);
-            juce::JUCEApplicationBase::quit();
+            // The pages are drawn with the test signal on them, so first it runs for a few seconds, and every page
+            // gets a moment to show it before it's checked and photographed
+            layoutRes = {};
+            juce::Timer::callAfterDelay (4000, [this, mc, dir] { layoutStep (mc, dir, 0); });
         });
+    }
+
+    layoutcheck::Result layoutRes;
+    void layoutStep (MainComponent* mc, juce::File dir, int step)
+    {
+        struct Size { int w, h; };
+        const Size sizes[] = { { 1920, 1050 }, { 1300, 760 }, { 1024, 640 }, { 900, 520 } };   // 900 x 520: the plugin window's smallest
+        const char* pages[] = { "Spectrogram", "Analyzer-Bars", "Balance", "Key", "Scope", "Monitor", "Custom-2x2", "Analyzer-FFT", "Custom-large-left" };
+        constexpr int kPages = 9, kSizes = 4;
+        auto& res = layoutRes;
+        if (step >= kPages * kSizes) { finishLayoutCheck (dir); return; }
+
+        const auto sz = sizes[step / kPages];
+        const int v = step % kPages;
+        const auto name = juce::String (pages[v]) + " " + juce::String (sz.w) + "x" + juce::String (sz.h);
+        window->setSize (sz.w, sz.h);
+        if (v == 7) mc->getAnalyzerPanel().setStyle (1);
+        if (v == 6) mc->setCustomForTest (5, "0,5,4,2");
+        else if (v == 8) mc->setCustomForTest (2, "1,5,4");
+        else mc->setView (v == 7 ? 1 : v);
+        mc->resized();
+        for (auto* c : mc->getChildren()) c->resized();
+        juce::Timer::callAfterDelay (300, [this, mc, dir, step, v, name, &res]
+        {
+            dir.getChildFile ("progress.log").appendText (name + "\n");
+            layoutcheck::inspect (*mc, name, res);
+            // painted, not a control: the loudness numbers must stay readable
+            if (const float px = mc->loudnessTextPx(); px < 9.0f)
+                res.warnings.add (name + ": loudness numbers, text needs 9 px, has " + juce::String (px, 1));
+            if (auto s = dir.getChildFile (name + ".png").createOutputStream())
+                juce::PNGImageFormat().writeImageToStream (mc->createComponentSnapshot (mc->getLocalBounds()), *s);
+            if (v == 7) mc->getAnalyzerPanel().setStyle (0);
+            layoutStep (mc, dir, step + 1);
+        });
+    }
+
+    void finishLayoutCheck (juce::File dir)
+    {
+        auto& res = layoutRes;
+        dir.getChildFile ("layout.json").replaceWithText (juce::JSON::toString (res.fingerprint, false));
+        juce::String rep;
+        rep << "Layout check: " << res.errors.size() << " overlap(s), " << res.warnings.size() << " warning(s)\n\n";
+        if (! res.errors.isEmpty()) rep << "OVERLAPS (errors)\n" << res.errors.joinIntoString ("\n") << "\n\n";
+        if (! res.warnings.isEmpty()) rep << "Warnings\n" << res.warnings.joinIntoString ("\n") << "\n";
+        dir.getChildFile ("layout_report.txt").replaceWithText (rep);
+        std::fputs (rep.toRawUTF8(), stdout); std::fflush (stdout);
+        juce::JUCEApplicationBase::getInstance()->setApplicationReturnValue (res.errors.isEmpty() ? 0 : 1);
+        juce::JUCEApplicationBase::quit();
     }
 
     void runSelfTest (juce::String path)

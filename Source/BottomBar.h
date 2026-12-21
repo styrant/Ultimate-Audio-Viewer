@@ -44,6 +44,7 @@ public:
     void setReferenceState (bool panelOpen, bool loaded, bool listening);
     juce::Component& getRefButton() noexcept { return refBtn; }
     std::function<void()> onToggleReference;
+    float loudnessTextPx() const { return lufs.isVisible() ? lufs.valuePx() : 0.0f; }   // the layout check: 0 = not shown
     void onFrame();                          // called on each (capped) display frame
     juce::Component& getOptionsButton() noexcept { return optionsBtn; }
     void setAnalyzerState (bool frozen, bool zoomed);
@@ -79,8 +80,12 @@ private:
 
     struct LufsReadout : public juce::Component
     {
+        explicit LufsReadout (const Settings& st) : settings (st) {}
+        const Settings& settings;
         double st = -INFINITY, in = -INFINITY, tp = -INFINITY;
         bool active = false;
+        bool narrow() const { return getWidth() / 3 < ui::px (90); }
+        float valuePx() const;
         void paint (juce::Graphics&) override;
     };
 
@@ -97,13 +102,13 @@ private:
     // analyzer group
     juce::ComboBox bpoBox, chanBox, gridBox;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> bpoAtt, chanAtt, gridAtt;
-    juce::TextButton anaPresets { "Presets" }, zoomOut { "-" }, zoomIn { "+" }, fullRange { "Full" }, freeze { "Freeze" }, anaSettings { "Settings" };
+    juce::TextButton anaPresets { "Presets" }, zoomOut { "-" }, zoomIn { "+" }, fullRange { "20-20k" }, freeze { "Freeze" }, anaSettings { "Settings" };
     // balance group
     juce::ComboBox balTarget, balWindow, balSmooth;
-    juce::TextButton balCurve { "Curve" }, balDiff { "Diff" }, balReset { "Reset" };
+    juce::TextButton balCurve { "Curve" }, balDiff { "Diff" }, balReset { "Restart" };
     int balSelected = 0;
     // right corner (small)
-    LufsReadout lufs;
+    LufsReadout lufs { s };
     juce::TextButton resetBtn { "Reset" }, full { "Full screen" }, helpBtn { "?" }, hideBarBtn { "Hide bar" }, updateBtn;
     // custom group
     juce::TextButton customBtn;

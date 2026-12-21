@@ -59,7 +59,7 @@ cmake --build build --parallel
 - **Layout check:** `"Ultimate Audio Viewer.exe" --layout-check <folder>`, with `SPECTROSCOPE_NO_GPU=1` on machines without a GPU.
   - Renders 9 pages at 1920×1050, 1300×760, 1024×640 and 900×520 (900×520 is the plugin's minimum size).
   - Writes PNGs and `layout_report.txt`, listing overlaps and text that needs more room. A clean report has no such lines.
-  - It runs the test signal, so the "No input" banner never appears in it.
+  - It runs the test signal for 4 s first and gives each page 0.3 s, so the pages have live content (look at the PNGs: painted text isn't checked, except the size of the loudness numbers). The "No input" banner never appears in it.
   - It never saves settings.
   - `tools/layout_diff.py` compares two runs.
 
@@ -94,6 +94,10 @@ cmake --build build --parallel
   - PDBs are kept as the `symbols` artifact.
 
 ## Gotchas learned the hard way
+- **Building and looking on Linux works** (cloud sessions): `apt-get install` libx11/xrandr/xinerama/xcursor/xext/xi/xss/xcomposite, freetype, fontconfig, asound2, gl1-mesa and curl `-dev`; configure with `-DDCU_BUILD_VST3=OFF` into a folder outside the repo; run under `xvfb-run` with `SPECTROSCOPE_NO_GPU=1` and its own `HOME` (`--layout-check <dir>`, `--test-screenshot <png>`, or drive it with xdotool). `ScopeModel` and `tests/scope_test.cpp` compile with plain g++.
+- **`juce::String (x, 0)` isn't "no decimals"** but full precision: use `juce::roundToInt`.
+- **Lost audio devices:** JUCE opens the *default* input when the open one disappears; `AudioEngine::watchDevice` treats a changed input name as lost, closes it and retries.
+- **Scope Scroll** draws ~80 ms behind the newest sample from a ring 0.25 s longer than the window: anything reading "the window" must use `setScrollLag` / `positionAt`.
 - **Inno Setup:** in `[Code]`, a line starting with `[` is read as a section header. Keep array literals on the call's line.
 - **lld-link:** it needs `build/symbols` to exist (CMake creates it).
 - **CI runner:** it has no GPU. Set `SPECTROSCOPE_NO_GPU=1` for anything that opens the app's window.
@@ -104,6 +108,7 @@ cmake --build build --parallel
 - **The keynet weights are already fp16.** The ggml CPU variants gain about 20 % on prefill only, and there's no AVX-512 variant.
 
 ## Recent work, newest first (all pushed; CI green)
+- **1.4.1 (Dec 2026):** a review with a real build: 13 fixes, listed in `CHANGELOG.txt`.
 - **Session 2 (Nov 2026), newest first:** review fixes (Custom pane header only from the pane's top edge; full screen on top only while active; no idle redraws in Monitor / Scope / Bars when held or frozen; cached `paneRects`; isolator fades on a BP/LP/HP switch; SafePointer in the start-up resume); Custom page pane header + right-click menu (`BottomBar::paneMenu`) + Ctrl+1..9 saved layouts; Scope palettes (right-click / wheel on Spectral, C / Shift+C; `MenuButton` in `ScopePage.h`); Scope BP / LP / HP (`scopeBPType`, also the plugin's Listen); no per-mouse-move repaints in views that redraw every frame; GPU frame pacing; version label in Options; Analyzer Alt+click pin / Alt+right-click unpin + Marker line width (Bars: processor `markerWidth`; FFT: `fftMarkerWidth`); FFT Freeze no longer shrinks the plot; full screen in place, CPU-override fix, Hide bar layout fix; installer's short task labels.
 0. **Fixes from the user's testing:** the spectrogram's Ref scroll recolours once per frame (`recolourPending`, was a full-history recolour per wheel step: hangs); the checkbox is now "DAW (UAV Bridge)"; the Bridge is `UAV Bridge.vst3` (the installer removes the old name; same plugin ID); publisher Styrant Audio; self-signing.
 1. **"Also hear your DAW" mix** (`bridge::Mixer`, an Options checkbox, the status line, the manual).

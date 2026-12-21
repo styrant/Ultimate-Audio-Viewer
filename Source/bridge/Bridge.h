@@ -70,7 +70,10 @@ namespace bridge
     // a reader's view of the senders
     struct SenderInfo { int slot; juce::String name; double sampleRate; int64_t startedMs; bool alive; };
     std::vector<SenderInfo> listSenders();
-    bool looksLikeMaster (const juce::String& trackName);
+    // 2: a DAW's name for its main output ("Master", "Stereo Out", "Main 1/2"...); 1: something else called a master
+    // ("Drum Master"); 0: an ordinary track ("Main Vox")
+    int masterRank (const juce::String& trackName);
+    inline bool looksLikeMaster (const juce::String& trackName) { return masterRank (trackName) > 0; }
     // the slot to read for `want` ("" = automatic: the master, else the newest), or -1
     int chooseSlot (const juce::String& want);
 

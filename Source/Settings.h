@@ -121,6 +121,8 @@ struct Settings
     int    monitorMax    = -1;    // the maximised module, -1 none
     int    monitorCols   = 0;     // 0 auto, 1..3
     int    monitorTarget = 0;     // see MonitorPage.cpp kTargets
+    static constexpr int kNoLoudnessTarget = 16;
+    bool   hasLoudnessTarget() const { return monitorTarget != kNoLoudnessTarget; }
     bool   monitorMomMax = false; // momentary readout shows its maximum
     bool   monitorMS     = false; // levels: add Mid and Side bars
     int    monitorRange  = 0;     // levels scale: 0 -60, 1 -40, 2 -90 dB

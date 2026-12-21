@@ -31,6 +31,7 @@ namespace
         { "BS.1770-2/3/4", -24, 2.0, -2.0, true },
         { "Netflix (program gate; Netflix asks for dialogue gating)", -27, 0.5, -2.0, true } };
     constexpr int kNumTargets = (int) std::size (kTargets), kCustomTarget = kNumTargets, kNoTarget = kNumTargets + 1;
+    static_assert (kNoTarget == Settings::kNoLoudnessTarget, "the bottom bar's colours use it too");
     juce::String targetName (int i)
     {
         return i == kCustomTarget ? juce::String ("Custom") : (i >= kNoTarget || i < 0 ? juce::String ("No target") : juce::String (kTargets[i].name));
@@ -1277,9 +1278,9 @@ struct MonitorPage::HistoryModule : public MonitorPage::Module
         {
             g.setColour (kGrid); g.drawHorizontalLine ((int) yOf (v), r.getX(), r.getRight());
             const double shown = rel ? v - tgt : v;
-            text (g, (rel && shown > 0 ? "+" : "") + juce::String ((int) std::lround (shown)), { axis.getX(), yOf (v) - 7, axisW - 4, 14 }, 10.5f, kDim, juce::Justification::right);
+            text (g, (rel && shown > 0 ? "+" : "") + juce::String ((int) std::lround (shown)), { axis.getX(), juce::jlimit (r.getY(), juce::jmax (r.getY(), r.getBottom() - 14), yOf (v) - 7), axisW - 4, 14 }, 10.5f, kDim, juce::Justification::right);
         }
-        text (g, rel ? "LU" : "LUFS", { axis.getX(), r.getY(), axisW - 4, 12 }, 9.5f, kFaint, juce::Justification::right);
+        text (g, rel ? "LU" : "LUFS", { axis.getX(), bottom.getY(), axisW - 4, bottom.getHeight() }, 9.5f, kFaint, juce::Justification::right);
         const double secs = seconds();
         for (int k = 0; k <= 6; ++k)
         {
@@ -1287,7 +1288,10 @@ struct MonitorPage::HistoryModule : public MonitorPage::Module
             const double ago = secs * k / 6.0;
             g.setColour (kGrid.withAlpha (0.6f)); g.drawVerticalLine ((int) x, r.getY(), r.getBottom());
             const auto t = ago >= 60 ? juce::String ((int) ago / 60) + ":" + juce::String ((int) ago % 60).paddedLeft ('0', 2) : juce::String ((int) ago) + " s";
-            text (g, k == 0 ? juce::String ("now") : "-" + t, { x - 30, bottom.getY(), 60, bottom.getHeight() }, 10.0f, kFaint);
+            // the two ends sit inside the graph's width
+            const float left = k == 0 ? x - 60 : (k == 6 ? x : x - 30);
+            text (g, k == 0 ? juce::String ("now") : "-" + t, { left, bottom.getY(), 60, bottom.getHeight() }, 10.0f, kFaint,
+                  k == 0 ? juce::Justification::right : (k == 6 ? juce::Justification::left : juce::Justification::centred));
         }
         if (hasTarget())
         {

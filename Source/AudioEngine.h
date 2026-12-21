@@ -26,6 +26,9 @@ public:
     void stop();
 
     bool isRunning() const noexcept               { return running; }
+    // the device went away while running (unplugged, taken over, its format changed): it's reopened as soon as it's back
+    bool isLost() const noexcept                  { return lost; }
+    std::function<void (bool nowLost)> onDeviceLost;     // message thread: true when it goes, false when it's back
     const juce::StringArray& getChannelNames() const noexcept { return channelNames; }
     const Source& getCurrentSource() const noexcept { return current; }
     juce::String bridgeStatus() const;               // "From DAW": which track is heard, or what's missing
@@ -36,12 +39,15 @@ public:
     juce::AudioDeviceManager deviceManager;
 
 private:
+    bool open (const Source& s, juce::String& error);
+    void close();
+    void watchDevice();                              // timer: see isLost()
     void startTestThread();
     void startBridgeThread (const juce::String& track);
     void timerCallback() override;                   // the bridge: a sender's sample rate changed, restart
     void audioDeviceIOCallbackWithContext (const float* const* in, int numIn, float* const* out, int numOut,
                                            int numSamples, const juce::AudioIODeviceCallbackContext&) override;
-    void audioDeviceAboutToStart (juce::AudioIODevice*) override {}
+    void audioDeviceAboutToStart (juce::AudioIODevice* d) override { lastInputMs = juce::Time::getMillisecondCounterHiRes(); if (d != nullptr) deviceRate = d->getCurrentSampleRate(); }
     void audioDeviceStopped() override {}
 
     LoopbackCapture loopback;
@@ -61,6 +67,9 @@ private:
     std::vector<float> mixL = std::vector<float> (kMixMax), mixR = std::vector<float> (kMixMax);
 
     Source current;
-    bool running = false;
+    bool running = false, lost = false;
+    juce::String openedInput;                        // the input name JUCE has open for us
+    std::atomic<double> lastInputMs { 0 }, deviceRate { 0 };   // the last callback; the rate the device runs at now
+    double retryAtMs = 0, retryDelayMs = 0;
     juce::StringArray channelNames;
 };

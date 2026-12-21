@@ -260,7 +260,7 @@ void FftView::paint (juce::Graphics& g)
         if (major || f == 50 || f == 200 || f == 500 || f == 2000 || f == 5000)
         {
             g.setColour (kLabel);
-            g.drawText (f >= 1000 ? juce::String (f / 1000, 0) + "k" : juce::String ((int) f), (int) x - 20, plot.getBottom() + 2, 40, 14, juce::Justification::centred);
+            g.drawText (f >= 1000 ? juce::String (f / 1000, 0) + "k" : juce::String ((int) f), juce::jmin ((int) x - 20, getWidth() - 32), plot.getBottom() + 2, 40, 14, juce::Justification::centred);
         }
     }
     // grid: levels

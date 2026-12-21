@@ -68,6 +68,11 @@ std::vector<AudioEngine::Source> AudioEngine::scanSources()
 bool AudioEngine::start (const Source& s, juce::String& error)
 {
     stop();
+    return open (s, error);
+}
+
+bool AudioEngine::open (const Source& s, juce::String& error)
+{
     channelNames.clear();
     double rate = 0;
 
@@ -94,6 +99,7 @@ bool AudioEngine::start (const Source& s, juce::String& error)
         for (int i = 0; i < names.size(); ++i) if (active[i]) channelNames.add (names[i]);
         if (channelNames.isEmpty()) { error = s.deviceName + " has no active inputs"; deviceManager.closeAudioDevice(); return false; }
         rate = dev->getCurrentSampleRate();
+        openedInput = deviceManager.getAudioDeviceSetup().inputDeviceName;
         prepare (rate);
         deviceManager.addAudioCallback (this);
     }
@@ -142,19 +148,25 @@ bool AudioEngine::start (const Source& s, juce::String& error)
 void AudioEngine::stop()
 {
     if (! running) return;
+    close();
+    running = lost = false;
+}
+
+void AudioEngine::close()
+{
     stopTimer();
     deviceManager.removeAudioCallback (this);
     deviceManager.closeAudioDevice();
     loopback.stop();
     testQuit = true;
     if (testThread.joinable()) testThread.join();
-    running = false;
     release();
 }
 
 void AudioEngine::audioDeviceIOCallbackWithContext (const float* const* in, int numIn, float* const* out, int numOut,
                                                     int numSamples, const juce::AudioIODeviceCallbackContext&)
 {
+    lastInputMs = juce::Time::getMillisecondCounterHiRes();
     for (int i = 0; i < numOut; ++i) if (out[i] != nullptr) juce::FloatVectorOperations::clear (out[i], numSamples);
     pushIn (in, numIn, numSamples);
 }
@@ -269,8 +281,56 @@ void AudioEngine::startBridgeThread (const juce::String& track)
     });
 }
 
+// The device was unplugged, taken over or changed its format. JUCE answers a missing device by opening the
+// default input instead, which would show another microphone as if it were the chosen source: that counts as
+// lost too. Then: closed, and tried again after 1, 2, 4 ... 15 s until it's back.
+void AudioEngine::watchDevice()
+{
+    const double now = juce::Time::getMillisecondCounterHiRes();
+    if (! lost)
+    {
+        const bool gone = current.kind == Source::Loopback ? loopback.hasFailed()
+                        : deviceManager.getCurrentAudioDevice() == nullptr
+                          || deviceManager.getAudioDeviceSetup().inputDeviceName != openedInput
+                          || now - lastInputMs.load() > 3000.0;
+        if (! gone)
+        {
+            // the same device at another sample rate (its control panel, or a DAW project): only the analysis restarts
+            const double r = deviceRate.load();
+            if (current.kind == Source::Device && r > 0 && std::abs (r - getSampleRate()) > 0.5) { prepare (r); mixReset = true; }
+            return;
+        }
+        close();
+        lost = true;
+        retryDelayMs = 1000; retryAtMs = now + retryDelayMs;
+        startTimerHz (4);
+        if (onDeviceLost) onDeviceLost (true);
+        return;
+    }
+    if (now < retryAtMs) return;
+    const auto s = current;
+    juce::String err;
+    if (s.kind == Source::Device)
+        for (auto* type : deviceManager.getAvailableDeviceTypes()) if (type->getTypeName() == s.typeName) type->scanForDevices();
+    if (open (s, err))
+    {
+        lost = false;
+        if (onDeviceLost) onDeviceLost (false);
+        return;
+    }
+    retryDelayMs = juce::jmin (15000.0, retryDelayMs * 2);
+    retryAtMs = juce::Time::getMillisecondCounterHiRes() + retryDelayMs;
+    startTimerHz (4);
+}
+
 void AudioEngine::timerCallback()
 {
+    if (current.kind == Source::Device || current.kind == Source::Loopback)
+    {
+        watchDevice();
+        if (lost) return;
+    }
+
     // the DAW mix follows the master (automatic), like From DAW: automatic
     const int want = (mixOn.load() && current.kind != Source::Bridge && bridge::shared() != nullptr) ? bridge::chooseSlot ({}) : -1;
     if (want != mixSlot.load()) { mixSlot = want; mixReset = true; }

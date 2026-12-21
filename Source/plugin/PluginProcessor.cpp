@@ -85,7 +85,7 @@ void DcuProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
 {
     juce::ScopedNoDenormals noDenormals;
     const int total = buffer.getNumSamples();
-    if (total <= 0) return;
+    if (total <= 0 || phase.empty()) return;      // (audio before prepareToPlay: passed through)
     lastBlockMs = nowMs();
 
     auto main = getBusBuffer (buffer, true, 0);
