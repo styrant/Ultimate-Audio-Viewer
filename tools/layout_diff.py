@@ -4,6 +4,9 @@ Usage: python tools/layout_diff.py previous.json current.json"""
 import json, sys
 from collections import defaultdict
 
+# Windows' console code page lacks some symbols used on buttons: print a ? instead of failing
+sys.stdout.reconfigure (errors="replace")
+
 def load(path):
     try:
         with open(path, encoding="utf-8") as f:
