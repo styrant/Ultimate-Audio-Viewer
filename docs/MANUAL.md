@@ -294,7 +294,7 @@ Good to know:
 
 - **LUFS boxes** (bottom right): short-term, integrated and true peak.
   - The colours mean the same as on the Monitor page, against the loudness target chosen there: Integrated is green within the tolerance and red above it, Short-term is yellow above it. White means below it, or *No target*.
-  - True peak is white below −1 dBTP, yellow −1 to 0, red above 0.
+  - True peak is red above the target's peak limit (above 0 dBTP with *No target*), else white.
   - **Reset** restarts them, together with the Monitor.
 - **Tempo** (**T**): note values from 2/1 to 1/128 in milliseconds, with triplet and dotted columns and a **Tap** button. Click a value to copy it. In the plugin it follows the project's tempo.
 - **Ref** (reference track): compare your mix with a finished song you like.
