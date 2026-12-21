@@ -132,6 +132,39 @@ static void testModel()
     CHECK (model->avg[(size_t) b1k] <= AnalyzerModel::kFloorDb + 1, "average did not empty: %.2f", model->avg[(size_t) b1k]);
 }
 
+// tones anywhere, not only at the band centres: the tallest bar is the tone's (or its neighbour at an edge), at its level
+static void testAnyFrequency()
+{
+    auto fb = std::make_unique<FilterBank>();
+    auto snap = std::make_unique<Snapshot>();
+    const double fs = 48000.0;
+    for (int bpo : kBandsPerOctaveChoices)
+    {
+        fb->configure ({ fs, bpo, Anchor::Iso1k });
+        const auto& L = fb->getLayout();
+        double worst = 0;
+        for (int t = 0; t < 40; ++t)
+        {
+            const double f = 103.0 * std::pow (150.0, t / 39.0);
+            fb->reset();
+            const int settle = (int) (fs * std::max (0.1, 18.0 * bpo / (detail::pi * f))), m = (int) (fs * 0.1);
+            std::vector<float> x ((size_t) (settle + m));
+            for (size_t i = 0; i < x.size(); ++i) x[i] = (float) (0.25118864 * std::sin (0.3 + 2 * detail::pi * f * (double) i / fs));
+            const float* ch[1] = { x.data() };
+            fb->process (ch, 1, settle, ChannelMode::Left); fb->takeSnapshot (*snap);
+            ch[0] = x.data() + settle;
+            fb->process (ch, 1, m, ChannelMode::Left); fb->takeSnapshot (*snap);
+            int b = 0; for (int k = 1; k < L.numBands; ++k) if (snap->peak[(size_t) k] > snap->peak[(size_t) b]) b = k;
+            const double e = 10.0 * std::log10 (snap->peak[(size_t) b]) + 12.0;
+            if (std::abs (e) > std::abs (worst)) worst = e;
+            // (0.5 = the edge between two bars; above 10 kHz the bands are squeezed a little to fit below Nyquist)
+            CHECK (std::abs (std::log2 (f / L.centre[(size_t) b]) * bpo) < (f < 10000 ? 0.65 : 0.75), "bpo %d: %g Hz shows in the %g Hz bar", bpo, f, L.centre[(size_t) b]);
+        }
+        CHECK (std::abs (worst) < 1.0, "bpo %d: a tone's worst level error %.2f dB", bpo, worst);
+        std::printf ("bpo %2d: worst level error for tones anywhere %.2f dB\n", bpo, worst);
+    }
+}
+
 static void testRing()
 {
     SpscRing<int, 4> ring;
@@ -206,6 +239,7 @@ int main()
     testLayouts();
     testSineCalibration();
     testModel();
+    testAnyFrequency();
     testRing();
     testLegacy();
     benchmark();

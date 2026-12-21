@@ -231,13 +231,9 @@ juce::Path FftView::curvePath (const std::vector<float>& db, bool closed) const
     const float x0 = (float) plot.getX();
     if (closed) { p.startNewSubPath (x0, bottom); p.lineTo (x0, y (0)); }
     else p.startNewSubPath (x0, y (0));
-    // a point every column, quadratic through the midpoints: smooth without overshooting peaks
-    for (int i = 1; i < n; ++i)
-    {
-        const float xm = x0 + i - 0.5f, ym = (y (i - 1) + y (i)) * 0.5f;
-        p.quadraticTo (x0 + i - 1 + 0.5f, y (i - 1), xm, ym);
-    }
-    p.lineTo (x0 + n, y (n - 1));
+    fft::traceCurve (n, y, [] (float a, float b) { return a < b; },
+                     [&] (float x, float v) { p.lineTo (x0 + x, v); },
+                     [&] (float cx, float cy, float x, float v) { p.quadraticTo (x0 + cx, cy, x0 + x, v); });
     if (closed) { p.lineTo (x0 + n, bottom); p.closeSubPath(); }
     return p;
 }

@@ -52,6 +52,19 @@ public:
     int    getHop() const noexcept          { return hop; }
     double getLatencySeconds() const noexcept;
 
+    // The level of what's drawn at row j of a column (dBFS): the loudest row there. A reassigned tone's energy is
+    // shared by the two rows it falls between (up to 3 dB less in each), so there the rows beside it are added.
+    static float levelAt (const float* column, int rows, int j, bool reassigned)
+    {
+        auto at = [&] (int k) { return k >= 0 && k < rows && std::isfinite (column[k]) ? column[k] : -200.0f; };
+        int m = j;
+        for (int k = j - 1; k <= j + 1; ++k) if (at (k) > at (m)) m = k;
+        if (! reassigned) return at (m);
+        double p = 0;
+        for (int k = m - 1; k <= m + 1; ++k) p += std::pow (10.0, at (k) / 10.0);
+        return (float) (10.0 * std::log10 (p + 1e-20));
+    }
+
     static int decimationFor (double sr) noexcept { return sr > 100000.0 ? 4 : (sr > 50000.0 ? 2 : 1); }
 
 private:

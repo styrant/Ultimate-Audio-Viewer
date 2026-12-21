@@ -8,7 +8,8 @@
 // normalised), before the slope.
 //
 // curve() maps a spectrum onto display columns: each column takes the loudest bin in its frequency span
-// (high frequencies), or interpolates between bins when a column is narrower than a bin (lows); then the
+// (high frequencies), or interpolates between bins when a column is narrower than a bin (lows). A tone between
+// two bins reads its true level in both cases (the window's scalloping is undone); then the
 // slope (dB per octave, pivot 1 kHz) and fractional-octave smoothing are applied.
 #pragma once
 #include <array>
@@ -77,4 +78,19 @@ private:
     std::vector<std::complex<float>> bufA, bufB;
     std::vector<float> powL, powR, powM, powS;
 };
+// The line drawn through n columns (column i's centre is x = i + 0.5): quadratics through the midpoints between
+// columns, so it's smooth, but it goes right up to every local maximum. (Rounded off as well, a narrow peak was
+// drawn far too low: 18 dB for a high tone at 32768 points.) y grows downwards or upwards alike: pass `higher`.
+template <typename Y, typename Higher, typename LineTo, typename QuadTo>
+void traceCurve (int n, Y&& y, Higher&& higher, LineTo&& lineTo, QuadTo&& quadTo)
+{
+    for (int i = 0; i < n; ++i)
+    {
+        const float c = (float) i + 0.5f, v = y (i);
+        const float end = i + 1 < n ? 0.5f * (v + y (i + 1)) : v;
+        const bool peak = i > 0 && i + 1 < n && ! higher (y (i - 1), v) && ! higher (y (i + 1), v) && (higher (v, y (i - 1)) || higher (v, y (i + 1)));
+        if (peak) { lineTo (c, v); lineTo ((float) i + 1, end); }
+        else quadTo (c, v, (float) i + 1, end);
+    }
+}
 } // namespace fft

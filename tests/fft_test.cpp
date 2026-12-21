@@ -1,7 +1,10 @@
 // The FFT analyzer: calibration, channels, averaging, hold, curve mapping, slope and smoothing.
 #include "../Source/fft/FftAnalyzer.h"
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <string>
+#include <vector>
 
 static int failures = 0;
 static void expect (const std::string& what, double got, double want, double tol)
@@ -112,6 +115,38 @@ int main()
             worst = std::max (worst, std::abs (mx + 6.02));
         }
         expect ("tones anywhere between two bins: worst level error (dB)", worst, 0, 0.05);
+    }
+    {
+        // what the FFT view shows: every size, tones all over the range, 1250 columns: the readout (curve) and the drawn line
+        for (int order = 11; order <= 15; ++order)
+        {
+            const double rate = 48000, amp = 0.25118864;                              // -12 dBFS
+            std::vector<float> edges (1251), out;
+            for (int x = 0; x <= 1250; ++x) edges[(size_t) x] = (float) (20 * std::pow (1000.0, x / 1250.0));
+            double worst = 0, worstDrawn = 0, worstCol = 0;
+            for (int t = 0; t < 80; ++t)
+            {
+                const double f = 100 * std::pow (180.0, t / 79.0);
+                const int n = (1 << order) * 5 / 4;
+                std::vector<float> x ((size_t) n);
+                for (int i = 0; i < n; ++i) x[(size_t) i] = (float) (amp * std::sin (0.3 + 2 * 3.14159265358979323846 * f * i / rate));
+                fft::FftAnalyzer a; a.configure (rate, order); a.setAveraging (0); a.setSeries (0, true, 0, fft::Stereo);
+                a.push (0, x.data(), x.data(), n);
+                a.curve (a.power (0), edges, 0, 0, out);
+                const int best = (int) (std::max_element (out.begin(), out.end()) - out.begin());
+                float top = -1000;
+                fft::traceCurve (1250, [&] (int i) { return std::max (-90.0f, out[(size_t) i]); }, [] (float p, float q) { return p > q; },
+                                 [&] (float, float v) { top = std::max (top, v); }, [&] (float, float, float, float v) { top = std::max (top, v); });
+                if (std::abs (out[(size_t) best] + 12) > std::abs (worst)) worst = out[(size_t) best] + 12;
+                if (std::abs (top + 12) > std::abs (worstDrawn)) worstDrawn = top + 12;
+                const double col = 1250 * std::log (f / 20) / std::log (1000.0) - (best + 0.5);
+                if (std::abs (col) > std::abs (worstCol)) worstCol = col;
+            }
+            const auto n = std::to_string (1 << order);
+            expect ("N=" + n + ", tones 100 Hz-18 kHz: worst readout error (dB)", worst, 0, 0.2);
+            expect ("N=" + n + ": worst error of the drawn peak (dB)", worstDrawn, 0, 0.2);
+            expect ("N=" + n + ": worst position error (columns)", worstCol, 0, 1.6);
+        }
     }
     std::printf (failures ? "%d FAILURES\n" : "all fft checks passed\n", failures);
     return failures ? 1 : 0;

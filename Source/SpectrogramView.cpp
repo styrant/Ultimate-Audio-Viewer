@@ -568,10 +568,8 @@ juce::String SpectrogramView::cursorText() const
     // paused: level at the cursor in the newest column on screen
     const int j = (int) (axis().pos (f) * H);
     const int col = (writeCol - 1 + W) % W;
-    float lvl = -std::numeric_limits<float>::infinity();
-    for (int k = j - 1; k <= j + 1; ++k)
-        if (k >= 0 && k < H) lvl = juce::jmax (lvl, hist[(size_t) col * (size_t) H + (size_t) k]);
-    if (std::isfinite (lvl) && lvl > -150) t << "   " << juce::String (lvl, 1) << " dBFS";
+    const float lvl = Reassigner::levelAt (hist.data() + (size_t) col * (size_t) H, H, j, s.reassign);
+    if (lvl > -150) t << "   " << juce::String (lvl, 1) << " dBFS";
     return t;
 }
 

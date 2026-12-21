@@ -95,6 +95,7 @@ cmake --build build --parallel
 
 ## Gotchas learned the hard way
 - **Building and looking on Linux works** (cloud sessions): `apt-get install` libx11/xrandr/xinerama/xcursor/xext/xi/xss/xcomposite, freetype, fontconfig, asound2, gl1-mesa and curl `-dev`; configure with `-DDCU_BUILD_VST3=OFF` into a folder outside the repo; run under `xvfb-run` with `SPECTROSCOPE_NO_GPU=1` and its own `HOME` (`--layout-check <dir>`, `--test-screenshot <png>`, or drive it with xdotool). `ScopeModel` and `tests/scope_test.cpp` compile with plain g++.
+- **Accuracy of what's shown** (tests in `fft_test`, `dsp_test`, `analyzer_dsp_test`): draw FFT curves with `fft::traceCurve` (keeps peaks), read spectrogram levels with `Reassigner::levelAt` (a reassigned tone is split over two rows). Bars read pink noise an even ~2.2 dB above ideal bands (their filters overlap), and above 10 kHz a tone at a bar's edge can show one bar low.
 - **`juce::String (x, 0)` isn't "no decimals"** but full precision: use `juce::roundToInt`.
 - **Lost audio devices:** JUCE opens the *default* input when the open one disappears; `AudioEngine::watchDevice` treats a changed input name as lost, closes it and retries.
 - **Scope Scroll** draws ~80 ms behind the newest sample from a ring 0.25 s longer than the window: anything reading "the window" must use `setScrollLag` / `positionAt`.

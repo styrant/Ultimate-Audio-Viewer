@@ -123,6 +123,27 @@ int main()
     const double ms = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count();
     std::printf ("throughput: 10 s audio -> %lld columns in %.0f ms (%.1f%% of one core)\n", n, ms, ms / 100.0);
 
+    // the level readout of a reassigned tone, wherever it falls between two rows
+    for (int n : { 1024, 4096, 16384 })
+    {
+        double worst = 0;
+        for (int t = 0; t < 25; ++t)
+        {
+            const double f = 200 * std::pow (80.0, t / 24.0);
+            Reassigner r; Reassigner::Config c; c.fftSize = n; c.rows = 700;
+            std::vector<float> last; r.setSink ([&] (const float* p, int h) { last.assign (p, p + h); });
+            r.configure (c);
+            std::vector<float> x ((size_t) (n * 3 + 2400));
+            for (size_t i = 0; i < x.size(); ++i) x[i] = (float) (0.25118864 * std::sin (0.3 + 2 * 3.14159265358979323846 * f * (double) i / 48000));
+            for (size_t i = 0; i < x.size(); i += 480) r.process (&x[i], &x[i], (int) std::min<size_t> (480, x.size() - i));
+            const freqscale::Axis ax (freqscale::Log, 20, 20000);
+            const double e = Reassigner::levelAt (last.data(), 700, (int) (ax.pos (f) * 700), true) + 12;
+            if (std::abs (e) > std::abs (worst)) worst = e;
+        }
+        const bool ok = std::abs (worst) < 0.1;
+        std::printf ("%s size %d: reassigned tone's level readout, worst error %.2f dB\n", ok ? "PASS" : "FAIL", n, worst);
+        if (! ok) ++failures;
+    }
     std::printf (failures ? "%d FAILURES\n" : "all calibration checks passed\n", failures);
     return failures ? 1 : 0;
 }

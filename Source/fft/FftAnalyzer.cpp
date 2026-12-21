@@ -142,6 +142,30 @@ void FftAnalyzer::decayHold (double seconds, double dbPerSecond)
         for (size_t k = 0; k < s.hold.size(); ++k) s.hold[k] = std::max (s.avg[k], s.hold[k] * f);
 }
 
+// the Hann window's main lobe: amplitude at d bins from the tone (1 at 0, 0.849 half a bin away)
+static double hannLobe (double d)
+{
+    d = std::abs (d);
+    if (d < 1e-6) return 1;
+    if (std::abs (d - 1) < 1e-6) return 0.5;
+    return std::sin (kPi * d) / (kPi * d * (1 - d * d));
+}
+
+// The tone behind a local maximum at bin k: where it is (in bins) and its power. Exact for a steady tone: the ratio
+// to the larger neighbour gives the offset, which undoes the scalloping (up to 1.4 dB between two bins).
+static bool tonePeak (const std::vector<float>& spec, int k, double& at, double& level)
+{
+    if (k <= 1 || k >= (int) spec.size() - 1) return false;
+    const double p = spec[(size_t) k], l = spec[(size_t) k - 1], r = spec[(size_t) k + 1];
+    if (! (l < p && r <= p)) return false;
+    const double alpha = std::sqrt (std::max (l, r) / p);             // amplitude ratio, 0..1
+    const double d = std::max (0.0, (2 * alpha - 1) / (alpha + 1));   // offset from the bin, 0..0.5
+    const double w = hannLobe (d);
+    at = r > l ? k + d : k - d;
+    level = p / (w * w);
+    return true;
+}
+
 void FftAnalyzer::curve (const std::vector<float>& spec, const std::vector<float>& edges, double slope, double smoothOct, std::vector<float>& out) const
 {
     const int n = (int) edges.size() - 1;
@@ -160,24 +184,24 @@ void FftAnalyzer::curve (const std::vector<float>& spec, const std::vector<float
             const int k0 = std::clamp ((int) std::ceil (b0), 1, B - 1), k1 = std::clamp ((int) std::floor (b1), 1, B - 1);
             p = 0; int kb = k0;
             for (int k = k0; k <= k1; ++k) if (spec[(size_t) k] > p) { p = spec[(size_t) k]; kb = k; }
-            // a local maximum: the tone's true level. The exact Hann two-bin estimate (from the ratio to the
-            // larger neighbour) undoes the window's scalloping, up to 1.4 dB for a tone between two bins.
-            if (kb > 1 && kb < B - 1 && spec[(size_t) kb - 1] < p && spec[(size_t) kb + 1] <= p)
-            {
-                const double nb = std::max (spec[(size_t) kb - 1], spec[(size_t) kb + 1]);
-                const double alpha = std::sqrt (nb / p);                      // amplitude ratio, 0..1
-                const double d = (2 * alpha - 1) / (alpha + 1);               // offset from the bin, 0..0.5
-                if (d > 1e-6)
-                {
-                    const double w = std::sin (kPi * d) / (kPi * d * (1 - d * d));   // Hann main-lobe response
-                    if (w > 0.1) p = (float) (p / (w * w));
-                }
-            }
+            // a local maximum: the tone's true level, not the bin's
+            double at, level;
+            if (tonePeak (spec, kb, at, level)) p = (float) level;
         }
-        else                                                         // less than a bin: interpolate (in dB) at the centre
+        else                                                         // less than a bin: between the bins
         {
+            // a tone's peak inside this column: its true level
+            double at = 0, level = 0;
+            bool found = false;
+            for (int k = (int) std::floor (b0); k <= (int) std::floor (b1) + 1 && ! found; ++k)
+                found = tonePeak (spec, k, at, level) && at >= b0 && at < b1;
+            if (found) { pw[(size_t) x] = (float) level; continue; }
             const double bc = std::clamp (0.5 * (b0 + b1), 1.0, (double) B - 1.001);
             const int k = (int) bc; const double t = bc - k;
+            // a tone's peak between these two bins: the shape of the window's main lobe, which meets both bins exactly
+            for (int m = k; m <= k + 1 && ! found; ++m)
+                found = tonePeak (spec, m, at, level) && at >= k && at <= k + 1;
+            if (found) { const double w = hannLobe (bc - at); pw[(size_t) x] = (float) (level * w * w); continue; }
             const double d0 = 10 * std::log10 (std::max (1e-20f, spec[(size_t) k])), d1 = 10 * std::log10 (std::max (1e-20f, spec[(size_t) k + 1]));
             p = (float) std::pow (10.0, (d0 + (d1 - d0) * (0.5 - 0.5 * std::cos (t * kPi))) / 10.0);
         }
