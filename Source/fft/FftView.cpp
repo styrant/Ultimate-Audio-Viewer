@@ -106,6 +106,8 @@ void FftView::onFrame (double t)
         engine.push (0, l, r, n);
         if (sl != nullptr && engine.seriesOn (1)) engine.push (1, sl, sr, n);
     });
+    engine.update (0);                                    // once per frame, whatever the FFT size
+    if (engine.seriesOn (1)) engine.update (1);
     engine.decayHold (dt, 12.0);
     if (isShowing()) repaint (plot);
 }

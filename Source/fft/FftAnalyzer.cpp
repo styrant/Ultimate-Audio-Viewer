@@ -76,14 +76,21 @@ void FftAnalyzer::push (int input, const float* L, const float* R, int n)
         I.l[(size_t) I.pos] = L[i]; I.r[(size_t) I.pos] = R[i];
         I.pos = (I.pos + 1) & (N - 1);
         ++I.filled;
-        if (++I.sinceHop >= hop) { I.sinceHop = 0; analyse (input); }
+        if (++I.sinceHop >= hop) analyse (input);
     }
+}
+
+void FftAnalyzer::update (int input, int minSamples)
+{
+    if (in[(size_t) input].sinceHop >= std::max (1, minSamples)) analyse (input);
 }
 
 void FftAnalyzer::analyse (int input)
 {
     auto& I = in[(size_t) input];
     ++I.hops;
+    const double hopSec = I.sinceHop / sr;                       // the time since the last one: varies with the frame rate
+    I.sinceHop = 0;
     bool need[5] = {};
     for (auto& s : series) if (s.on && s.input == input) { if (s.channel == Stereo) need[Left] = need[Right] = true; else need[s.channel] = true; }
     if (! (need[Left] || need[Right] || need[Mid] || need[Side])) return;
@@ -110,7 +117,6 @@ void FftAnalyzer::analyse (int input)
     if (need[Left] || need[Right]) pair ([] (float l, float) { return l; }, [] (float, float r) { return r; }, powL, powR);
     if (need[Mid] || need[Side])   pair ([] (float l, float r) { return 0.5f * (l + r); }, [] (float l, float r) { return 0.5f * (l - r); }, powM, powS);
 
-    const double hopSec = (double) (N / overlap) / sr;
     const float a = avgMs <= 0 ? 1.0f : (float) (1.0 - std::exp (-hopSec / (avgMs * 0.001)));
     for (auto& s : series)
     {

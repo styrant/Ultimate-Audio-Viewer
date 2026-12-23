@@ -50,6 +50,10 @@ public:
     void setOverlap (int factor) noexcept { overlap = factor < 1 ? 1 : factor; }   // hops per FFT length (default 4)
 
     void push (int input, const float* left, const float* right, int n);
+    // The display's pace: call once per frame after push(). Analyses the newest N samples again if anything new came
+    // in (at least minSamples), so the picture moves as steadily at 32768 points as at 2048. push() alone only does so
+    // every N / overlap samples (6 times a second at 32768), which is what makes sure no audio is skipped.
+    void update (int input, int minSamples = 256);
     void decayHold (double seconds, double dbPerSecond);         // call per display frame
     void resetHold();
     void clear();                                                // spectra and hold
@@ -63,7 +67,7 @@ public:
                 double smoothOct, std::vector<float>& outDb) const;
 
 private:
-    void analyse (int input);
+    void analyse (int input);                                    // the newest N samples; averages over in.sinceHop
 
     struct Input { std::vector<float> l, r; int pos = 0, sinceHop = 0; long long hops = 0, filled = 0; };
     struct Series { bool on = false; int input = 0, channel = Stereo; std::vector<float> avg, hold; bool fresh = true; };

@@ -148,6 +148,37 @@ int main()
             expect ("N=" + n + ": worst position error (columns)", worstCol, 0, 1.6);
         }
     }
+    {
+        // the picture's pace is the display's at every size (60 frames a second here), and so is the averaging: 300 ms
+        // after a steady tone's level drops by 40 dB (plus the window's length), every size has fallen alike
+        const double rate = 48000;
+        for (int order = 11; order <= 15; ++order)
+        {
+            const int N = 1 << order, frame = 800;
+            fft::FftAnalyzer a; a.configure (rate, order); a.setAveraging (300); a.setSeries (0, true, 0, fft::Stereo);
+            std::vector<float> x ((size_t) frame);
+            double ph = 0;
+            auto run = [&] (int frames, double amp)
+            {
+                int changed = 0;
+                for (int f = 0; f < frames; ++f)
+                {
+                    for (auto& v : x) { v = (float) (amp * std::sin (ph)); ph += 2 * 3.14159265358979323846 * 1500.0 / rate; }
+                    const auto before = a.hops (0);
+                    a.push (0, x.data(), x.data(), frame); a.update (0);
+                    if (a.hops (0) > before) ++changed;
+                }
+                return changed;
+            };
+            run (240, 1.0);
+            const auto n = std::to_string (N);
+            expect ("N=" + n + ": new pictures in 60 frames", run (60, 1.0), 60, 0);
+            run ((N + frame - 1) / frame, 0.0);                                   // the window empties
+            const double before = peakDb (a.power (0));
+            run (18, 0.0);                                                        // 300 ms: one time constant
+            expect ("N=" + n + ": 300 ms averaging falls 4.3 dB in 300 ms", peakDb (a.power (0)) - before, -4.34, 0.05);
+        }
+    }
     std::printf (failures ? "%d FAILURES\n" : "all fft checks passed\n", failures);
     return failures ? 1 : 0;
 }
